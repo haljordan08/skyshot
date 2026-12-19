@@ -28,7 +28,7 @@ Context for a Claude Code session continuing this project. Read fully before cha
 |---|---|---|
 | Use ≥1 JetBrains tool | Any JetBrains IDE (WebStorm fits), JetBrains Air, or Junie. Stage 1 is pass/fail on "reasonably applies JetBrains tools" | **TODO, must be real** (see §6) |
 | New or significantly updated during the period | Created Dec 19, 2026, so it's in the window | ✅ |
-| Public repo | GitHub/GitLab/Bitbucket with all source, assets and run instructions | TODO: push |
+| Public repo | GitHub/GitLab/Bitbucket with all source, assets and run instructions | ✅ https://github.com/haljordan08/skyshot |
 | Open-source license | LICENSE at the repo root, **visible in the repo's About section** (GitHub detects it automatically) | ✅ MIT. **TODO: replace `YOUR NAME`** |
 | Commit `.idea` / `.junie` / `.air` | Encouraged as evidence of tool use | TODO |
 | Working demo | Website → live demo link | TODO: deploy (Vercel / Netlify / Cloudflare Pages / GitHub Pages) |
