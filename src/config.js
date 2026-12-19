@@ -41,4 +41,15 @@ export const CONFIG = {
   attractPanelSeconds: 7,    // attract mode swaps title/leaderboard this often
 
   storageKey: 'skyshot.leaderboard.v1',
+
+  // Booth operator panel (Shift+O). Choices made there are saved on the
+  // machine and override roundSeconds above.
+  operator: {
+    roundOptions: [30, 45, 60],     // selectable round lengths, seconds
+    // Event names the title card can show; '' shows none. Edit freely.
+    eventNames: ['', 'FAN FEST', 'GAME NIGHT', 'LAN PARTY', 'SHOWCASE', 'OPEN HOUSE'],
+    idleCloseSeconds: 45,           // panel closes itself if left open
+    resetArmSeconds: 5,             // reset confirm cancels itself after this
+    storageKey: 'skyshot.operator.v1',
+  },
 };

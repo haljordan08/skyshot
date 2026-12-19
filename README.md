@@ -57,9 +57,25 @@ This writes `dist/skyshot.html`, the whole game in one file. Copy it to the boot
 | `M` | Mute / unmute |
 | `Enter` / `Space` | Start or continue (outside a round) |
 | `←` / `→` / `Tab` | Switch the leaderboard between Today and All-time (or tap the tabs) |
+| `Shift+O` | Open the operator panel (not shown on screen; see below) |
 | `?reset` in the URL | Clears the leaderboard, both Today and All-time (e.g. before a new event) |
 
 The leaderboard is stored in the browser's localStorage on the booth machine. **Today** shows only scores set on the machine's current local date, so every event day starts with a fresh board while **All-time** keeps the record holders. A score that makes either board gets an initials prompt. The unattended board flips between the two tabs every few seconds (`boardTabSeconds` in `src/config.js`).
+
+## Operator panel
+
+Press `Shift+O` on the title, results or leaderboard screen to open a staff-only overlay. Use the mouse or touch, or the keyboard: `↑`/`↓` select, `←`/`→` change, `Enter` apply, `Esc` close.
+
+| Setting | What it does |
+|---|---|
+| Round length | 30, 45 or 60 seconds (overtime stays the last 10 s) |
+| Event name | Shown above the title card; pick from the presets in `CONFIG.operator.eventNames`, or none |
+| Sound | On / off (same as `M`) |
+| Leaderboard | Reset scores, with an in-game confirm step; the confirm cancels itself after 5 s |
+
+Settings are saved on the machine in their own localStorage key, separate from the scores. Screen timers pause while the panel is open, and the panel closes itself after 45 s without input. It can't be opened during a round or while initials are being entered.
+
+Scores from different round lengths share one leaderboard, so pick a length for the event and leave it, or reset the board when you change it.
 
 ## Tuning
 
@@ -72,7 +88,8 @@ index.html              entry page
 src/config.js           all tuning values
 src/main.js             game loop, states, rendering, input
 src/audio.js            synthesized sound effects (Web Audio API)
-src/leaderboard.js      localStorage leaderboard with memory fallback
+src/leaderboard.js      localStorage leaderboard (Today / All-time) with memory fallback
+src/operator.js         operator-panel settings, saved on the booth machine
 src/style.css           page styles
 scripts/build-single.mjs  bundles everything into dist/skyshot.html
 ```

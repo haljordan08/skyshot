@@ -29,8 +29,8 @@ Context for a Claude Code session continuing this project. Read fully before cha
 | Use ≥1 JetBrains tool | Any JetBrains IDE (WebStorm fits), JetBrains Air, or Junie. Stage 1 is pass/fail on "reasonably applies JetBrains tools" | **TODO, must be real** (see §6) |
 | New or significantly updated during the period | Created Dec 19, 2026, so it's in the window | ✅ |
 | Public repo | GitHub/GitLab/Bitbucket with all source, assets and run instructions | ✅ https://github.com/haljordan08/skyshot |
-| Open-source license | LICENSE at the repo root, **visible in the repo's About section** (GitHub detects it automatically) | ✅ MIT. **TODO: replace `YOUR NAME`** |
-| Commit `.idea` / `.junie` / `.air` | Encouraged as evidence of tool use | TODO |
+| Open-source license | LICENSE at the repo root, **visible in the repo's About section** (GitHub detects it automatically) | ✅ MIT, © 2026 Keda Thong |
+| Commit `.idea` / `.junie` / `.air` | Encouraged as evidence of tool use | ✅ `.idea/` committed (`workspace.xml` gitignored). `.junie/` / `.air/` still TODO once used |
 | Working demo | Website → live demo link | ✅ https://haljordan08.github.io/skyshot/ (GitHub Pages, main branch root) |
 | Text description | Features + **which JetBrains tools were used and what each did** | TODO |
 | Methodology write-up | Approach + how it solves the category problem | TODO |
@@ -67,7 +67,7 @@ The rules don't prohibit it; they encourage it (the page mentions Air running ag
 Screens / state machine (`STATE` in `src/main.js`):
 `ATTRACT` (demo bot + title card, alternating with the leaderboard) → `COUNTDOWN` (3-2-1) → `PLAY` → `RESULTS` (count-up + stats) → `ENTRY` (3-letter initials, if top 10) → `BOARD` → back to `ATTRACT` on idle.
 
-Booth features: auto-timeouts on every post-round screen, top-10 localStorage leaderboard with memory fallback, `?reset` in the URL clears the board, `F` fullscreen, `M` mute, `Enter`/`Space` to start, mouse and touch both supported, a single-file offline build.
+Booth features: auto-timeouts on every post-round screen, top-10 localStorage leaderboard with memory fallback and **Today / All-time tabs**, a hidden **operator panel** (`Shift+O`: round length, event name, sound, leaderboard reset), `?reset` in the URL clears the board, `F` fullscreen, `M` mute, `Enter`/`Space` to start, mouse and touch both supported, a single-file offline build.
 
 ## 4. Code map
 
@@ -77,13 +77,14 @@ src/config.js              ALL tuning numbers (round length, spawn curves, point
 src/main.js                canvas game: setup, helpers, background, effects, targets,
                            round logic, attract-mode bot, HUD/screens, main loop, input
 src/audio.js               Web Audio synth SFX (no audio files), mute toggle
-src/leaderboard.js         localStorage top-10 with memory fallback, compare/qualify/rank
+src/leaderboard.js         localStorage top-10 with memory fallback, compare/qualify/rank, Today/All-time scopes
+src/operator.js            operator-panel settings (round length, event name, mute), saved in their own localStorage key
 src/style.css              full-screen canvas, cursor hidden, touch-action none
 scripts/build-single.mjs   inlines everything → dist/skyshot.html (offline booth build)
 dist/skyshot.html          committed on purpose (judges/booth can double-click it)
 docs/screenshot-*.png      README images
 README.md                  player/booth docs; has a "Built with JetBrains tools" section to fill in
-LICENSE                    MIT, holder name still a placeholder
+LICENSE                    MIT, © 2026 Keda Thong
 ```
 
 Conventions:
@@ -91,7 +92,7 @@ Conventions:
 - Everything is drawn on one `<canvas>`, with sizes scaled by `S` (reference resolution 1280×760, clamped 0.45–2).
 - A game clock `now` advances by a clamped `dt` (≤50 ms), so hidden tabs don't skip time.
 - Any new tunable goes in `src/config.js`.
-- `build-single.mjs` strips `import` lines and `export` keywords and concatenates modules **in dependency order** (config → audio → leaderboard → main). A new module must be added to its `modules` array in the right order, and must use only top-level `export const/function/let/class` forms.
+- `build-single.mjs` strips `import` lines and `export` keywords and concatenates modules **in dependency order** (config → audio → leaderboard → operator → main). A new module must be added to its `modules` array in the right order, and must use only top-level `export const/function/let/class` forms. All modules share **one scope** in the single-file build, so top-level names must be unique across modules.
 - After any change: `node scripts/build-single.mjs` and commit `dist/`.
 
 ## 5. Run and test
@@ -109,8 +110,8 @@ A headless playtest is how we verified it. Make a test copy of `dist/skyshot.htm
 Open this repo in **WebStorm** (or run this Claude Code session inside **JetBrains Air**, or from WebStorm's terminal; Air officially supports Claude as an agent) and do real work there. Give Junie/Air concrete tasks from list B and keep notes (prompt → what changed → what you fixed by hand). Commit `.idea/` (minus `workspace.xml`) and `.junie/`. These notes become the README section, the description and the bonus case study.
 
 ### B. Polish that moves the judging criteria
-1. **Booth operator panel** (impact, design): a hidden key (e.g. `Shift+O`) opens an overlay to set round length (30/45/60 s), reset the leaderboard with an in-game confirm (no `confirm()` dialogs), switch the event name shown on the title card, and toggle sound.
-2. **Daily/session boards** (impact): "Today" vs "All-time" tabs on the leaderboard.
+1. ✅ **Booth operator panel** (impact, design), done Dec 20: a hidden key (e.g. `Shift+O`) opens an overlay to set round length (30/45/60 s), reset the leaderboard with an in-game confirm (no `confirm()` dialogs), switch the event name shown on the title card, and toggle sound.
+2. ✅ **Daily/session boards** (impact), done Dec 20: "Today" vs "All-time" tabs on the leaderboard.
 3. **Difficulty sanity pass** (implementation, quality of idea): check that a casual player scores something and a strong player clearly separates. Tune `config.js` only.
 4. **Accessibility** (design): a colorblind-safe mode (ally shape already differs; add a pattern or outline option) and a reduced-flash option that respects `prefers-reduced-motion`.
 5. **Gamepad support** via the Gamepad API (booths often use controllers): stick moves the crosshair, A shoots.
@@ -120,7 +121,7 @@ Open this repo in **WebStorm** (or run this Claude Code session inside **JetBrai
 Do not add Riot/Cloud9 IP, external assets that need licenses, or network calls.
 
 ### C. Submission assets
-1. `LICENSE`: real name. README: fill in "Built with JetBrains tools" truthfully.
+1. `LICENSE`: real name ✅. README: fill in "Built with JetBrains tools" truthfully (TODO).
 2. `AI_SHOWCASE.md` for the bonus: timeline of the build, what AI (Claude, Junie/Air) did, what the human did, before/after examples, and time saved. Honest and specific.
 3. `docs/METHODOLOGY.md`: the booth problem (short sessions, no instructions, unattended screens, any hardware), design decisions, and how each feature solves it.
 4. Deploy to a static host and add the link to the README.

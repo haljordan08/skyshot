@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
-import { sfx, unlockAudio, toggleMute, isMuted } from './audio.js';
+import { sfx, unlockAudio, toggleMute, setMuted, isMuted } from './audio.js';
 import { Leaderboard, BOARD_SCOPES } from './leaderboard.js';
+import { Operator } from './operator.js';
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -495,7 +496,7 @@ function newRound() {
 }
 
 function isOvertime() {
-  return round && round.elapsed >= CONFIG.roundSeconds - CONFIG.overtimeSeconds;
+  return round && round.elapsed >= Operator.roundSeconds - CONFIG.overtimeSeconds;
 }
 
 function breakCombo() {
@@ -577,7 +578,7 @@ function shoot(x, y) {
 function updatePlay(dt) {
   const R = round;
   R.elapsed += dt;
-  const p = clamp(R.elapsed / CONFIG.roundSeconds, 0, 1);
+  const p = clamp(R.elapsed / Operator.roundSeconds, 0, 1);
   const d = difficulty(p);
 
   if (isOvertime() && !R.overtimeAnnounced) {
@@ -586,7 +587,7 @@ function updatePlay(dt) {
     flash = { color: COLORS.gold, t: 0.4 };
   }
 
-  const remaining = CONFIG.roundSeconds - R.elapsed;
+  const remaining = Operator.roundSeconds - R.elapsed;
   const sec = Math.ceil(remaining);
   if (remaining <= CONFIG.finalTickSeconds && sec !== R.lastTick && sec > 0) {
     R.lastTick = sec;
@@ -615,7 +616,7 @@ function updatePlay(dt) {
     R.spawnTimer = d.interval * rand(0.8, 1.2);
   }
 
-  if (R.elapsed >= CONFIG.roundSeconds) endRound();
+  if (R.elapsed >= Operator.roundSeconds) endRound();
 }
 
 function endRound() {
@@ -753,7 +754,7 @@ function drawCrosshair(x, y, color = COLORS.white) {
 function drawHUD() {
   const R = round;
   const ot = isOvertime();
-  const remaining = Math.max(0, CONFIG.roundSeconds - R.elapsed);
+  const remaining = Math.max(0, Operator.roundSeconds - R.elapsed);
   const acc = R.shots ? Math.round((R.hits / R.shots) * 100) : 100;
 
   // score
@@ -767,7 +768,7 @@ function drawHUD() {
   const pulse = ot ? 1 + Math.sin(now * 10) * 0.04 : 1;
   text(tStr, W / 2, 62 * S, { size: 56 * pulse, color: tColor, glow: ot ? 20 : 10 });
   const bw = 260 * S;
-  const frac = remaining / CONFIG.roundSeconds;
+  const frac = remaining / Operator.roundSeconds;
   ctx.fillStyle = 'rgba(244,248,255,0.12)';
   roundRect(W / 2 - bw / 2, 100 * S, bw, 6 * S, 3 * S);
   ctx.fill();
@@ -802,8 +803,11 @@ function drawTitleCard() {
   const ph = 360 * S;
   panel(cx - pw / 2, cy - ph / 2, pw, ph);
 
+  if (Operator.eventName) {
+    text(Operator.eventName, cx, cy - ph / 2 - 28 * S, { size: 20, color: COLORS.gold, spacing: 8, glow: 12 });
+  }
   text('SKYSHOT', cx, cy - 105 * S, { size: 86, color: COLORS.white, glow: 30, spacing: 10 });
-  text(`${CONFIG.roundSeconds}-SECOND AIM CHALLENGE`, cx, cy - 42 * S, { size: 17, color: COLORS.sky, spacing: 5 });
+  text(`${Operator.roundSeconds}-SECOND AIM CHALLENGE`, cx, cy - 42 * S, { size: 17, color: COLORS.sky, spacing: 5 });
 
   const rows = [
     [COLORS.sky, 'Shoot the drones before they escape'],
@@ -1001,11 +1005,220 @@ function drawFooter() {
 }
 
 // ---------------------------------------------------------------------------
+// Booth operator panel (Shift+O)
+// ---------------------------------------------------------------------------
+// Hidden staff overlay: round length, event name, sound and leaderboard reset.
+// While it is open the round/screen timers are paused and all input goes here.
+const OP_ROWS = ['round', 'event', 'sound', 'reset', 'close'];
+const OP_LABELS = { round: 'ROUND LENGTH', event: 'EVENT NAME', sound: 'SOUND', reset: 'LEADERBOARD' };
+const OP_OPEN_STATES = [STATE.ATTRACT, STATE.RESULTS, STATE.BOARD];
+const op = { open: false, row: 0, idle: 0, armed: 0, msg: '', msgT: 0 };
+
+function openOperator() {
+  Object.assign(op, { open: true, row: 0, idle: 0, armed: 0, msgT: 0 });
+  sfx.select();
+}
+
+function closeOperator() {
+  op.open = false;
+  op.armed = 0;
+  idle = 0;
+}
+
+function opLayout() {
+  const pw = Math.min(W - 40 * S, 620 * S);
+  const rowH = 62 * S;
+  const ph = 150 * S + OP_ROWS.length * rowH;
+  const x = W / 2 - pw / 2;
+  const y = Math.max(16 * S, H / 2 - ph / 2);
+  const rows = OP_ROWS.map((id, i) => {
+    const rect = { x: x + 24 * S, y: y + 100 * S + i * rowH, w: pw - 48 * S, h: rowH - 10 * S };
+    const ctrlW = Math.min(290 * S, rect.w * 0.6);
+    const cx = rect.x + rect.w - ctrlW - 8 * S;
+    const by = rect.y + (rect.h - 38 * S) / 2;
+    const half = (ctrlW - 10 * S) / 2;
+    return {
+      id,
+      rect,
+      ctrl: { x: cx, y: by, w: ctrlW, h: 38 * S },
+      prev: { x: cx, y: by, w: 44 * S, h: 38 * S },
+      next: { x: cx + ctrlW - 44 * S, y: by, w: 44 * S, h: 38 * S },
+      btnA: { x: cx, y: by, w: half, h: 38 * S },
+      btnB: { x: cx + half + 10 * S, y: by, w: half, h: 38 * S },
+    };
+  });
+  return { x, y, pw, ph, rows };
+}
+
+function opChange(id, dir) {
+  if (id === 'round') Operator.cycleRound(dir);
+  else if (id === 'event') Operator.cycleEvent(dir);
+  else if (id === 'sound') {
+    setMuted(!isMuted());
+    Operator.setMuted(isMuted());
+  } else return;
+  sfx.select();
+}
+
+function opActivate(id) {
+  if (id === 'reset') {
+    if (op.armed > 0) opReset();
+    else {
+      op.armed = CONFIG.operator.resetArmSeconds;
+      sfx.select();
+    }
+  } else if (id === 'close') {
+    closeOperator();
+  } else {
+    opChange(id, 1);
+  }
+}
+
+function opReset() {
+  Leaderboard.clear();
+  highlightId = null;
+  op.armed = 0;
+  op.msg = 'LEADERBOARD CLEARED';
+  op.msgT = 2.5;
+  sfx.confirm();
+}
+
+function opSelect(row) {
+  if (row !== op.row) op.armed = 0;
+  op.row = row;
+}
+
+function updateOperator(dt) {
+  op.idle += dt;
+  op.armed = Math.max(0, op.armed - dt);
+  op.msgT = Math.max(0, op.msgT - dt);
+  if (op.idle > CONFIG.operator.idleCloseSeconds) closeOperator();
+}
+
+function opKey(e) {
+  op.idle = 0;
+  const k = e.key;
+  const id = OP_ROWS[op.row];
+  if (k === 'Escape' || (e.shiftKey && e.code === 'KeyO')) {
+    if (op.armed > 0 && k === 'Escape') op.armed = 0;
+    else closeOperator();
+  } else if (k === 'ArrowUp') {
+    opSelect((op.row + OP_ROWS.length - 1) % OP_ROWS.length);
+    sfx.select();
+  } else if (k === 'ArrowDown' || k === 'Tab') {
+    opSelect((op.row + 1) % OP_ROWS.length);
+    sfx.select();
+  } else if (k === 'ArrowLeft') {
+    opChange(id, -1);
+  } else if (k === 'ArrowRight') {
+    opChange(id, 1);
+  } else if (k === 'Enter' || k === ' ') {
+    opActivate(id);
+  }
+  e.preventDefault();
+}
+
+function opPress(x, y) {
+  op.idle = 0;
+  const L = opLayout();
+  const p = { x, y };
+  L.rows.forEach((r, i) => {
+    if (!inRect(p, r.rect)) return;
+    opSelect(i);
+    if (r.id === 'close') closeOperator();
+    else if (r.id === 'reset') {
+      if (op.armed > 0 && inRect(p, r.btnA)) opReset();
+      else if (op.armed > 0 && inRect(p, r.btnB)) op.armed = 0;
+      else if (!op.armed && inRect(p, r.ctrl)) opActivate('reset');
+    } else if (inRect(p, r.prev)) opChange(r.id, -1);
+    else if (inRect(p, r.next) || inRect(p, r.ctrl)) opChange(r.id, 1);
+  });
+}
+
+function opButton(r, label, { color = COLORS.white, stroke = COLORS.faint, fill = 'rgba(244,248,255,0.05)', size = 15 } = {}) {
+  ctx.save();
+  roundRect(r.x, r.y, r.w, r.h, 10 * S);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1.5 * S;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+  ctx.restore();
+  text(label, r.x + r.w / 2, r.y + r.h / 2 - (size > 15 ? 2 : -1) * S, { size, spacing: 2, color });
+}
+
+function drawOperator() {
+  ctx.fillStyle = 'rgba(1,4,12,0.6)';
+  ctx.fillRect(0, 0, W, H);
+  const L = opLayout();
+  panel(L.x, L.y, L.pw, L.ph, { stroke: COLORS.gold, fill: 'rgba(3,10,24,0.94)' });
+  text('OPERATOR PANEL', W / 2, L.y + 42 * S, { size: 26, spacing: 6, glow: 12, color: COLORS.gold });
+  text('Booth staff only · settings are saved on this machine', W / 2, L.y + 72 * S, {
+    size: 13, weight: 600, color: COLORS.dim,
+  });
+
+  const values = {
+    round: `${Operator.roundSeconds} SECONDS`,
+    event: Operator.eventName || 'NONE',
+    sound: isMuted() ? 'OFF' : 'ON',
+  };
+  L.rows.forEach((r, i) => {
+    const sel = i === op.row;
+    if (sel) {
+      ctx.save();
+      roundRect(r.rect.x, r.rect.y, r.rect.w, r.rect.h, 10 * S);
+      ctx.fillStyle = 'rgba(58,180,255,0.12)';
+      ctx.fill();
+      ctx.lineWidth = 1.5 * S;
+      ctx.strokeStyle = COLORS.sky;
+      ctx.stroke();
+      ctx.restore();
+    }
+    const midY = r.rect.y + r.rect.h / 2;
+    if (r.id === 'close') {
+      text('CLOSE', r.rect.x + r.rect.w / 2, midY, { size: 18, spacing: 4, color: sel ? COLORS.white : COLORS.dim });
+      return;
+    }
+    const armed = r.id === 'reset' && op.armed > 0;
+    text(armed ? 'ERASE ALL SCORES?' : OP_LABELS[r.id], r.rect.x + 18 * S, midY, {
+      size: 17, spacing: 2, align: 'left', color: armed ? COLORS.red : COLORS.white,
+    });
+    if (r.id === 'reset') {
+      if (armed) {
+        opButton(r.btnA, 'CONFIRM', { color: COLORS.white, stroke: COLORS.red, fill: 'rgba(255,77,109,0.3)' });
+        opButton(r.btnB, 'CANCEL');
+      } else {
+        opButton(r.ctrl, 'RESET SCORES', { color: COLORS.red, stroke: 'rgba(255,77,109,0.6)' });
+      }
+      return;
+    }
+    opButton(r.prev, '‹', { color: COLORS.white, size: 28 });
+    opButton(r.next, '›', { color: COLORS.white, size: 28 });
+    text(values[r.id], r.ctrl.x + r.ctrl.w / 2, midY, {
+      size: 17, spacing: 2, color: r.id === 'sound' && isMuted() ? COLORS.red : COLORS.gold,
+    });
+  });
+
+  const footY = L.y + L.ph - 26 * S;
+  if (op.msgT > 0) {
+    text(op.msg, W / 2, footY, { size: 15, spacing: 3, color: COLORS.ally });
+  } else {
+    text('↑↓ select   ·   ←→ change   ·   Enter apply   ·   Esc close', W / 2, footY, {
+      size: 12, weight: 600, spacing: 1, color: COLORS.faint,
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main loop
 // ---------------------------------------------------------------------------
 function update(dt) {
   updateClouds(dt);
   updateEffects(dt);
+  if (op.open) {
+    updateOperator(dt);
+    return;
+  }
 
   switch (state) {
     case STATE.ATTRACT:
@@ -1117,6 +1330,8 @@ function render() {
       break;
   }
 
+  if (op.open) drawOperator();
+
   if (pointer.visible && pointer.type === 'mouse') {
     drawCrosshair(pointer.x, pointer.y, ot ? COLORS.gold : COLORS.white);
   }
@@ -1127,8 +1342,11 @@ function frame(ts) {
   const dt = clamp((ts - last) / 1000, 0, 0.05);
   last = ts;
   now += dt;
-  stateTime += dt;
-  idle += dt;
+  if (!op.open) {
+    // Screen timers (auto-advance, idle reset) hold while staff use the panel.
+    stateTime += dt;
+    idle += dt;
+  }
   update(dt);
   render();
   requestAnimationFrame(frame);
@@ -1186,6 +1404,11 @@ canvas.addEventListener('pointerdown', (e) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
   pointer.visible = true;
+  if (op.open) {
+    unlockAudio();
+    opPress(e.clientX, e.clientY);
+    return;
+  }
   onPress(e.clientX, e.clientY);
 });
 
@@ -1202,6 +1425,15 @@ canvas.addEventListener('pointerleave', () => {
 
 window.addEventListener('keydown', (e) => {
   idle = 0;
+  if (op.open) {
+    opKey(e);
+    return;
+  }
+  if (e.shiftKey && e.code === 'KeyO' && OP_OPEN_STATES.includes(state)) {
+    e.preventDefault();
+    openOperator();
+    return;
+  }
   if (state === STATE.ENTRY) {
     const k = e.key;
     if (/^[a-z0-9]$/i.test(k)) {
@@ -1230,7 +1462,7 @@ window.addEventListener('keydown', (e) => {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => {});
   } else if (k === 'm') {
-    toggleMute();
+    Operator.setMuted(toggleMute());
   } else if (state === STATE.BOARD && (k === 'arrowleft' || k === 'arrowright' || k === 'tab')) {
     e.preventDefault();
     nextBoardTab();
@@ -1242,6 +1474,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('resize', resize);
+setMuted(Operator.muted); // restore the operator's sound setting
 resize();
 bot.x = W / 2;
 bot.y = H / 2;
