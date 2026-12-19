@@ -1,3 +1,6 @@
 node_modules/
 .DS_Store
 # dist/ is committed on purpose: it's the offline booth build judges can open directly.
+
+# JetBrains per-user IDE state (the rest of .idea/ is committed as tool-use evidence)
+.idea/workspace.xml
