@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
-import { sfx, unlockAudio, toggleMute, isMuted } from './audio.js';
+import { sfx, unlockAudio, toggleMute, setMuted, isMuted } from './audio.js';
 import { Leaderboard } from './leaderboard.js';
+import { settings, saveSettings } from './settings.js';
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -471,6 +472,7 @@ function drawTargets() {
 // ---------------------------------------------------------------------------
 function newRound() {
   return {
+    length: settings.roundSeconds, // fixed at start, so operator changes apply next round
     elapsed: 0,
     score: 0,
     shots: 0,
@@ -490,7 +492,7 @@ function newRound() {
 }
 
 function isOvertime() {
-  return round && round.elapsed >= CONFIG.roundSeconds - CONFIG.overtimeSeconds;
+  return round && round.elapsed >= round.length - CONFIG.overtimeSeconds;
 }
 
 function breakCombo() {
@@ -572,7 +574,7 @@ function shoot(x, y) {
 function updatePlay(dt) {
   const R = round;
   R.elapsed += dt;
-  const p = clamp(R.elapsed / CONFIG.roundSeconds, 0, 1);
+  const p = clamp(R.elapsed / R.length, 0, 1);
   const d = difficulty(p);
 
   if (isOvertime() && !R.overtimeAnnounced) {
@@ -581,7 +583,7 @@ function updatePlay(dt) {
     flash = { color: COLORS.gold, t: 0.4 };
   }
 
-  const remaining = CONFIG.roundSeconds - R.elapsed;
+  const remaining = R.length - R.elapsed;
   const sec = Math.ceil(remaining);
   if (remaining <= CONFIG.finalTickSeconds && sec !== R.lastTick && sec > 0) {
     R.lastTick = sec;
@@ -610,7 +612,7 @@ function updatePlay(dt) {
     R.spawnTimer = d.interval * rand(0.8, 1.2);
   }
 
-  if (R.elapsed >= CONFIG.roundSeconds) endRound();
+  if (R.elapsed >= R.length) endRound();
 }
 
 function endRound() {
@@ -724,7 +726,7 @@ function drawCrosshair(x, y, color = COLORS.white) {
 function drawHUD() {
   const R = round;
   const ot = isOvertime();
-  const remaining = Math.max(0, CONFIG.roundSeconds - R.elapsed);
+  const remaining = Math.max(0, R.length - R.elapsed);
   const acc = R.shots ? Math.round((R.hits / R.shots) * 100) : 100;
 
   // score
@@ -738,7 +740,7 @@ function drawHUD() {
   const pulse = ot ? 1 + Math.sin(now * 10) * 0.04 : 1;
   text(tStr, W / 2, 62 * S, { size: 56 * pulse, color: tColor, glow: ot ? 20 : 10 });
   const bw = 260 * S;
-  const frac = remaining / CONFIG.roundSeconds;
+  const frac = remaining / R.length;
   ctx.fillStyle = 'rgba(244,248,255,0.12)';
   roundRect(W / 2 - bw / 2, 100 * S, bw, 6 * S, 3 * S);
   ctx.fill();
@@ -772,9 +774,10 @@ function drawTitleCard() {
   const pw = Math.min(W - 60 * S, 640 * S);
   const ph = 360 * S;
   panel(cx - pw / 2, cy - ph / 2, pw, ph);
+  if (settings.eventName) drawEventBanner(cx, cy - ph / 2 - 30 * S);
 
   text('SKYSHOT', cx, cy - 105 * S, { size: 86, color: COLORS.white, glow: 30, spacing: 10 });
-  text(`${CONFIG.roundSeconds}-SECOND AIM CHALLENGE`, cx, cy - 42 * S, { size: 17, color: COLORS.sky, spacing: 5 });
+  text(`${settings.roundSeconds}-SECOND AIM CHALLENGE`, cx, cy - 42 * S, { size: 17, color: COLORS.sky, spacing: 5 });
 
   const rows = [
     [COLORS.sky, 'Shoot the drones before they escape'],
@@ -792,6 +795,25 @@ function drawTitleCard() {
 
   const a = 0.55 + Math.sin(now * 4) * 0.45;
   text('CLICK OR TAP TO PLAY', cx, cy + 140 * S, { size: 22, color: COLORS.gold, spacing: 4, alpha: a, glow: 16 });
+}
+
+// Event name chosen in the operator panel, shown as a pill above the title card.
+function drawEventBanner(cx, cy) {
+  const label = settings.eventName.toUpperCase();
+  setFont(15);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${5 * S}px`;
+  const w = ctx.measureText(label).width + 44 * S;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  const h = 34 * S;
+  ctx.save();
+  roundRect(cx - w / 2, cy - h / 2, w, h, h / 2);
+  ctx.fillStyle = 'rgba(255,211,77,0.12)';
+  ctx.fill();
+  ctx.lineWidth = 1.5 * S;
+  ctx.strokeStyle = 'rgba(255,211,77,0.6)';
+  ctx.stroke();
+  ctx.restore();
+  text(label, cx, cy + 1 * S, { size: 15, color: COLORS.gold, spacing: 5 });
 }
 
 function drawBoard(cx, top, maxW, { highlight = null, title = 'TOP PILOTS' } = {}) {
@@ -940,6 +962,331 @@ function drawFooter() {
 }
 
 // ---------------------------------------------------------------------------
+// Operator panel (Shift+O): booth settings, hidden from players
+// ---------------------------------------------------------------------------
+// While the panel is open the game is paused (the game clock stops), so staff
+// can open it mid-round without costing the player anything.
+const OP_ROWS = ['round', 'event', 'sound', 'reset', 'close'];
+const OP_LABELS = {
+  round: 'ROUND LENGTH',
+  event: 'EVENT NAME',
+  sound: 'SOUND',
+  reset: 'LEADERBOARD',
+  close: 'CLOSE PANEL',
+};
+const OP_CYCLES = new Set(['round', 'event', 'sound']); // rows with ◀ ▶ arrows
+
+const operator = {
+  open: false,
+  row: 0,
+  idle: 0,          // real seconds since the last operator input
+  t: 0,             // real-time clock for animations while the game is paused
+  confirm: false,   // leaderboard reset waiting for an answer
+  confirmFocus: 0,  // 0 = keep scores, 1 = erase
+  editing: false,   // typing a custom event name
+  draft: '',
+  notice: '',
+  noticeT: 0,
+};
+
+function openOperator() {
+  Object.assign(operator, {
+    open: true, row: 0, idle: 0, confirm: false, editing: false, notice: '', noticeT: 0,
+  });
+  sfx.select();
+}
+
+function closeOperator() {
+  operator.open = false;
+  operator.editing = false;
+  operator.confirm = false;
+  idle = 0;
+}
+
+function opNotice(msg) {
+  operator.notice = msg;
+  operator.noticeT = 2.5;
+}
+
+function roundActive() {
+  return state === STATE.PLAY || state === STATE.COUNTDOWN;
+}
+
+function changeRoundLength(dir) {
+  const opts = CONFIG.operator.roundOptions;
+  const i = opts.indexOf(settings.roundSeconds);
+  const next = i < 0 ? (dir > 0 ? 0 : opts.length - 1) : (i + dir + opts.length) % opts.length;
+  settings.roundSeconds = opts[next];
+  saveSettings();
+  if (roundActive()) opNotice('New length applies from the next round');
+}
+
+function changeEventName(dir) {
+  const names = CONFIG.operator.eventNames;
+  const i = names.indexOf(settings.eventName);
+  const next = i < 0 ? (dir > 0 ? 0 : names.length - 1) : (i + dir + names.length) % names.length;
+  settings.eventName = names[next];
+  saveSettings();
+}
+
+function toggleSound() {
+  setMuted(!isMuted());
+  settings.muted = isMuted();
+  saveSettings();
+}
+
+function opChange(id, dir) {
+  if (id === 'round') changeRoundLength(dir);
+  else if (id === 'event') changeEventName(dir);
+  else if (id === 'sound') toggleSound();
+  else return;
+  sfx.select();
+}
+
+function opActivate(id) {
+  if (id === 'event') {
+    operator.editing = true;
+    operator.draft = settings.eventName;
+    sfx.select();
+  } else if (id === 'reset') {
+    if (!Leaderboard.entries().length) {
+      opNotice('Leaderboard is already empty');
+      return;
+    }
+    operator.confirm = true;
+    operator.confirmFocus = 0; // default to the safe answer
+    sfx.select();
+  } else if (id === 'close') {
+    closeOperator();
+  } else {
+    opChange(id, 1);
+  }
+}
+
+function opConfirmAnswer(erase) {
+  operator.confirm = false;
+  if (erase) {
+    Leaderboard.clear();
+    highlightId = null;
+    sfx.confirm();
+    opNotice('Leaderboard cleared');
+  } else {
+    sfx.select();
+  }
+}
+
+function opCommitEdit(save) {
+  if (save) {
+    settings.eventName = operator.draft.trim().toUpperCase();
+    saveSettings();
+    opNotice(settings.eventName ? 'Event name saved' : 'Event name hidden');
+  }
+  operator.editing = false;
+  sfx.select();
+}
+
+function updateOperator(dt) {
+  operator.t += dt;
+  operator.idle += dt;
+  operator.noticeT = Math.max(0, operator.noticeT - dt);
+  // A panel left open would block the booth, so it closes itself.
+  if (operator.idle > CONFIG.operator.idleCloseSeconds) closeOperator();
+}
+
+function operatorLayout() {
+  const w = Math.min(W - 40 * S, 640 * S);
+  const rowH = 58 * S;
+  const h = 132 * S + OP_ROWS.length * rowH + 56 * S;
+  const x = W / 2 - w / 2;
+  const y = Math.max(16 * S, H / 2 - h / 2);
+  const arrowW = 52 * S;
+  const rows = OP_ROWS.map((id, i) => {
+    const rect = { x: x + 24 * S, y: y + 108 * S + i * rowH, w: w - 48 * S, h: rowH - 10 * S };
+    const valueX0 = rect.x + rect.w * 0.42;
+    return {
+      id,
+      rect,
+      left: { x: valueX0, y: rect.y, w: arrowW, h: rect.h },
+      right: { x: rect.x + rect.w - arrowW, y: rect.y, w: arrowW, h: rect.h },
+      valueCx: (valueX0 + arrowW + rect.x + rect.w - arrowW) / 2,
+    };
+  });
+  // in-canvas confirm dialog (no window.confirm at a kiosk)
+  const cw = Math.min(w - 40 * S, 460 * S);
+  const ch = 210 * S;
+  const cx = W / 2 - cw / 2;
+  const cy = y + h / 2 - ch / 2;
+  const bw = (cw - 72 * S) / 2;
+  const by = cy + ch - 76 * S;
+  const dialog = {
+    rect: { x: cx, y: cy, w: cw, h: ch },
+    keep: { x: cx + 24 * S, y: by, w: bw, h: 52 * S },
+    erase: { x: cx + 48 * S + bw, y: by, w: bw, h: 52 * S },
+  };
+  return { x, y, w, h, rows, dialog };
+}
+
+function opValue(id) {
+  switch (id) {
+    case 'round':
+      return `${settings.roundSeconds} SECONDS`;
+    case 'event':
+      if (operator.editing) return `${operator.draft}${Math.floor(operator.t * 2) % 2 ? '_' : ' '}`;
+      return settings.eventName || 'NONE';
+    case 'sound':
+      return isMuted() ? 'OFF' : 'ON';
+    case 'reset': {
+      const n = Leaderboard.entries().length;
+      return n ? `ERASE ${n} SCORE${n > 1 ? 'S' : ''}…` : 'EMPTY';
+    }
+    default:
+      return '';
+  }
+}
+
+function drawChevron(r, dir, color) {
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const s = 8 * S;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx + s * 0.6 * dir, cy);
+  ctx.lineTo(cx - s * 0.5 * dir, cy - s);
+  ctx.lineTo(cx - s * 0.5 * dir, cy + s);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawOperator() {
+  const L = operatorLayout();
+  const cx = W / 2;
+  ctx.fillStyle = 'rgba(2,6,14,0.72)';
+  ctx.fillRect(0, 0, W, H);
+  panel(L.x, L.y, L.w, L.h, { stroke: 'rgba(255,211,77,0.55)', fill: 'rgba(3,10,24,0.96)' });
+
+  text('OPERATOR PANEL', cx, L.y + 44 * S, { size: 26, color: COLORS.gold, spacing: 6, glow: 10 });
+  const sub = roundActive() ? 'GAME PAUSED  ·  HIDDEN FROM PLAYERS' : 'BOOTH SETTINGS  ·  HIDDEN FROM PLAYERS';
+  text(sub, cx, L.y + 76 * S, { size: 12, weight: 600, color: COLORS.dim, spacing: 3 });
+
+  L.rows.forEach((r, i) => {
+    const sel = i === operator.row && !operator.confirm;
+    const mid = r.rect.y + r.rect.h / 2;
+    if (sel) {
+      ctx.save();
+      roundRect(r.rect.x, r.rect.y, r.rect.w, r.rect.h, 10 * S);
+      ctx.fillStyle = 'rgba(58,180,255,0.12)';
+      ctx.fill();
+      ctx.lineWidth = 1.5 * S;
+      ctx.strokeStyle = operator.editing && r.id === 'event' ? COLORS.gold : 'rgba(58,180,255,0.6)';
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (r.id === 'close') {
+      text(OP_LABELS.close, cx, mid, { size: 16, spacing: 4, color: sel ? COLORS.white : COLORS.dim });
+      return;
+    }
+    text(OP_LABELS[r.id], r.rect.x + 18 * S, mid, { size: 15, align: 'left', spacing: 2, color: sel ? COLORS.white : COLORS.dim });
+    let color = COLORS.white;
+    if (r.id === 'reset') color = Leaderboard.entries().length ? COLORS.red : COLORS.faint;
+    if (r.id === 'event' && !settings.eventName && !operator.editing) color = COLORS.faint;
+    if (r.id === 'event' && operator.editing) color = COLORS.gold;
+    text(opValue(r.id), r.valueCx, mid, { size: 19, color, spacing: 2 });
+    if (OP_CYCLES.has(r.id) && !(operator.editing && r.id === 'event')) {
+      const c = sel ? COLORS.sky : COLORS.faint;
+      drawChevron(r.left, -1, c);
+      drawChevron(r.right, 1, c);
+    }
+  });
+
+  let help = '↑ ↓  select   ·   ← →  change   ·   Enter  edit   ·   Esc  close';
+  if (operator.editing) help = 'Type the event name   ·   Enter  save   ·   Esc  cancel   ·   empty = hidden';
+  const footY = L.y + L.h - 30 * S;
+  if (operator.noticeT > 0) {
+    text(operator.notice, cx, footY, { size: 15, color: COLORS.gold, spacing: 2, alpha: Math.min(1, operator.noticeT * 2) });
+  } else {
+    text(help, cx, footY, { size: 12, weight: 600, color: COLORS.faint, spacing: 1 });
+  }
+
+  if (operator.confirm) {
+    const D = L.dialog;
+    ctx.fillStyle = 'rgba(2,6,14,0.6)';
+    ctx.fillRect(L.x, L.y, L.w, L.h);
+    panel(D.rect.x, D.rect.y, D.rect.w, D.rect.h, { stroke: COLORS.red, fill: 'rgba(24,6,12,0.97)' });
+    const n = Leaderboard.entries().length;
+    text(n > 1 ? `ERASE ALL ${n} SCORES?` : 'ERASE 1 SCORE?', cx, D.rect.y + 46 * S, { size: 22, color: COLORS.red, spacing: 3 });
+    text('This cannot be undone.', cx, D.rect.y + 82 * S, { size: 14, weight: 600, color: COLORS.dim });
+    [[D.keep, 'KEEP', 0, COLORS.white], [D.erase, 'ERASE', 1, COLORS.red]].forEach(([b, label, idx, c]) => {
+      const focus = operator.confirmFocus === idx;
+      panel(b.x, b.y, b.w, b.h, {
+        stroke: focus ? c : 'rgba(244,248,255,0.18)',
+        fill: focus ? 'rgba(244,248,255,0.08)' : 'rgba(3,10,24,0.6)',
+      });
+      text(label, b.x + b.w / 2, b.y + b.h / 2, { size: 18, color: focus ? c : COLORS.dim, spacing: 4 });
+    });
+  }
+}
+
+function operatorPress(x, y) {
+  operator.idle = 0;
+  const L = operatorLayout();
+  const p = { x, y };
+  if (operator.confirm) {
+    if (inRect(p, L.dialog.keep)) opConfirmAnswer(false);
+    else if (inRect(p, L.dialog.erase)) opConfirmAnswer(true);
+    return;
+  }
+  if (operator.editing) opCommitEdit(true);
+  L.rows.forEach((r, i) => {
+    if (!inRect(p, r.rect)) return;
+    operator.row = i;
+    if (OP_CYCLES.has(r.id) && inRect(p, r.left)) opChange(r.id, -1);
+    else if (OP_CYCLES.has(r.id) && inRect(p, r.right)) opChange(r.id, 1);
+    else opActivate(r.id);
+  });
+}
+
+function operatorKey(e) {
+  operator.idle = 0;
+  const k = e.key;
+  if (operator.editing) {
+    if (k === 'Enter') opCommitEdit(true);
+    else if (k === 'Escape') opCommitEdit(false);
+    else if (k === 'Backspace') operator.draft = operator.draft.slice(0, -1);
+    else if (k.length === 1 && /^[ -~]$/.test(k) && operator.draft.length < CONFIG.operator.eventNameMax) {
+      operator.draft += k.toUpperCase();
+    }
+    return;
+  }
+  if (operator.confirm) {
+    if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Tab') {
+      operator.confirmFocus = 1 - operator.confirmFocus;
+      sfx.select();
+    } else if (k === 'Enter' || k === ' ') {
+      opConfirmAnswer(operator.confirmFocus === 1);
+    } else if (k === 'Escape') {
+      opConfirmAnswer(false);
+    }
+    return;
+  }
+  const id = OP_ROWS[operator.row];
+  if (k === 'Escape' || (e.code === 'KeyO' && e.shiftKey)) {
+    closeOperator();
+  } else if (k === 'ArrowUp') {
+    operator.row = (operator.row + OP_ROWS.length - 1) % OP_ROWS.length;
+    sfx.select();
+  } else if (k === 'ArrowDown' || k === 'Tab') {
+    operator.row = (operator.row + 1) % OP_ROWS.length;
+    sfx.select();
+  } else if (k === 'ArrowLeft') {
+    opChange(id, -1);
+  } else if (k === 'ArrowRight') {
+    opChange(id, 1);
+  } else if (k === 'Enter' || k === ' ') {
+    opActivate(id);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main loop
 // ---------------------------------------------------------------------------
 function update(dt) {
@@ -1048,6 +1395,8 @@ function render() {
       break;
   }
 
+  if (operator.open) drawOperator();
+
   if (pointer.visible && pointer.type === 'mouse') {
     drawCrosshair(pointer.x, pointer.y, ot ? COLORS.gold : COLORS.white);
   }
@@ -1057,10 +1406,16 @@ let last = performance.now();
 function frame(ts) {
   const dt = clamp((ts - last) / 1000, 0, 0.05);
   last = ts;
-  now += dt;
-  stateTime += dt;
-  idle += dt;
-  update(dt);
+  if (operator.open) {
+    // paused: the game clock, state timers and idle timeouts all stand still
+    updateOperator(dt);
+    updateClouds(dt);
+  } else {
+    now += dt;
+    stateTime += dt;
+    idle += dt;
+    update(dt);
+  }
   render();
   requestAnimationFrame(frame);
 }
@@ -1110,6 +1465,11 @@ canvas.addEventListener('pointerdown', (e) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
   pointer.visible = true;
+  if (operator.open) {
+    unlockAudio();
+    operatorPress(e.clientX, e.clientY);
+    return;
+  }
   onPress(e.clientX, e.clientY);
 });
 
@@ -1125,6 +1485,19 @@ canvas.addEventListener('pointerleave', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (operator.open) {
+    e.preventDefault();
+    operatorKey(e);
+    return;
+  }
+  // Shift+O opens the hidden operator panel from any screen except initials
+  // entry, where a player holding Shift to type "O" must not land in it.
+  if (state !== STATE.ENTRY && e.code === 'KeyO' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    unlockAudio();
+    openOperator();
+    return;
+  }
   idle = 0;
   if (state === STATE.ENTRY) {
     const k = e.key;
@@ -1154,7 +1527,8 @@ window.addEventListener('keydown', (e) => {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => {});
   } else if (k === 'm') {
-    toggleMute();
+    settings.muted = toggleMute();
+    saveSettings();
   } else if ((k === 'enter' || k === ' ') && state !== STATE.PLAY) {
     e.preventDefault();
     onPress(W / 2, H / 2);

@@ -28,6 +28,11 @@ export function toggleMute() {
   return muted;
 }
 
+export function setMuted(value) {
+  muted = Boolean(value);
+  if (master) master.gain.value = muted ? 0 : 0.35;
+}
+
 export function isMuted() {
   return muted;
 }

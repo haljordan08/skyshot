@@ -56,9 +56,23 @@ This writes `dist/skyshot.html`, the whole game in one file. Copy it to the boot
 | `F` | Toggle fullscreen |
 | `M` | Mute / unmute |
 | `Enter` / `Space` | Start or continue (outside a round) |
+| `Shift`+`O` | Opens the hidden operator panel (staff only, see below) |
 | `?reset` in the URL | Clears the leaderboard (e.g. at the start of an event day) |
 
 The leaderboard is stored in the browser's localStorage on the booth machine.
+
+### Operator panel
+
+Press `Shift`+`O` on any screen except initials entry to open a staff-only overlay. The game pauses while it is open. It isn't advertised on screen, so players won't find it.
+
+| Setting | What it does |
+|---|---|
+| Round length | 30, 45 or 60 seconds. During a round, the change applies from the next round. |
+| Event name | Shows a banner above the title card. Cycle presets with ← →, or press `Enter` to type a custom name (empty = hidden). |
+| Sound | On / off (same as `M`) |
+| Leaderboard | Erase all scores, after an in-game KEEP / ERASE confirmation (defaults to KEEP) |
+
+Use ↑ ↓ to pick a row, ← → to change it, and `Esc` to close; mouse and touch work on the arrows and buttons too. Choices are saved in localStorage, so they survive a reload. If the panel is left open for 30 seconds, it closes itself so the booth never gets stuck on it. Presets and timeouts live under `operator` in `src/config.js`.
 
 ## Tuning
 
@@ -72,6 +86,7 @@ src/config.js           all tuning values
 src/main.js             game loop, states, rendering, input
 src/audio.js            synthesized sound effects (Web Audio API)
 src/leaderboard.js      localStorage leaderboard with memory fallback
+src/settings.js         operator-panel settings, persisted in localStorage
 src/style.css           page styles
 scripts/build-single.mjs  bundles everything into dist/skyshot.html
 ```

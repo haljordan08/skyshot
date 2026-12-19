@@ -38,5 +38,21 @@ export const CONFIG = {
   idleResetSeconds: 15,      // leaderboard returns to attract mode after this
   attractPanelSeconds: 7,    // attract mode swaps title/leaderboard this often
 
+  // Operator panel (Shift+O). Staff can change these at the booth; choices
+  // persist in localStorage under settingsKey.
+  operator: {
+    roundOptions: [30, 45, 60],     // round lengths the panel cycles through
+    eventNames: [                   // presets for the title-card banner ('' = none)
+      '',
+      'LIVE AT THE BOOTH',
+      'FAN FEST',
+      'COMMUNITY NIGHT',
+      'LAN PARTY',
+    ],
+    eventNameMax: 24,               // characters allowed in a custom event name
+    idleCloseSeconds: 30,           // panel closes itself if left open
+  },
+
   storageKey: 'skyshot.leaderboard.v1',
+  settingsKey: 'skyshot.settings.v1',
 };

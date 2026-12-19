@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 // Dependency order matters: each module only uses names defined above it.
-const modules = ['src/config.js', 'src/audio.js', 'src/leaderboard.js', 'src/main.js'];
+const modules = ['src/config.js', 'src/audio.js', 'src/leaderboard.js', 'src/settings.js', 'src/main.js'];
 
 const js = modules
   .map((file) => {

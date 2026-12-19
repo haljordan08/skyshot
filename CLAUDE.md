@@ -67,7 +67,7 @@ The rules don't prohibit it; they encourage it (the page mentions Air running ag
 Screens / state machine (`STATE` in `src/main.js`):
 `ATTRACT` (demo bot + title card, alternating with the leaderboard) → `COUNTDOWN` (3-2-1) → `PLAY` → `RESULTS` (count-up + stats) → `ENTRY` (3-letter initials, if top 10) → `BOARD` → back to `ATTRACT` on idle.
 
-Booth features: auto-timeouts on every post-round screen, top-10 localStorage leaderboard with memory fallback, `?reset` in the URL clears the board, `F` fullscreen, `M` mute, `Enter`/`Space` to start, mouse and touch both supported, a single-file offline build.
+Booth features: hidden operator panel (`Shift+O`: round length, event-name banner, sound, leaderboard reset with in-game confirm), auto-timeouts on every post-round screen, top-10 localStorage leaderboard with memory fallback, `?reset` in the URL clears the board, `F` fullscreen, `M` mute, `Enter`/`Space` to start, mouse and touch both supported, a single-file offline build.
 
 ## 4. Code map
 
@@ -78,6 +78,7 @@ src/main.js                canvas game: setup, helpers, background, effects, tar
                            round logic, attract-mode bot, HUD/screens, main loop, input
 src/audio.js               Web Audio synth SFX (no audio files), mute toggle
 src/leaderboard.js         localStorage top-10 with memory fallback, compare/qualify/rank
+src/settings.js            operator-panel settings (round length, event name, mute), persisted
 src/style.css              full-screen canvas, cursor hidden, touch-action none
 scripts/build-single.mjs   inlines everything → dist/skyshot.html (offline booth build)
 dist/skyshot.html          committed on purpose (judges/booth can double-click it)
@@ -91,7 +92,7 @@ Conventions:
 - Everything is drawn on one `<canvas>`, with sizes scaled by `S` (reference resolution 1280×760, clamped 0.45–2).
 - A game clock `now` advances by a clamped `dt` (≤50 ms), so hidden tabs don't skip time.
 - Any new tunable goes in `src/config.js`.
-- `build-single.mjs` strips `import` lines and `export` keywords and concatenates modules **in dependency order** (config → audio → leaderboard → main). A new module must be added to its `modules` array in the right order, and must use only top-level `export const/function/let/class` forms.
+- `build-single.mjs` strips `import` lines and `export` keywords and concatenates modules **in dependency order** (config → audio → leaderboard → settings → main). All modules share one scope in the build, so top-level names must be unique across files. A new module must be added to its `modules` array in the right order, and must use only top-level `export const/function/let/class` forms.
 - After any change: `node scripts/build-single.mjs` and commit `dist/`.
 
 ## 5. Run and test
@@ -109,7 +110,7 @@ A headless playtest is how we verified it. Make a test copy of `dist/skyshot.htm
 Open this repo in **WebStorm** (or run this Claude Code session inside **JetBrains Air**, or from WebStorm's terminal; Air officially supports Claude as an agent) and do real work there. Give Junie/Air concrete tasks from list B and keep notes (prompt → what changed → what you fixed by hand). Commit `.idea/` (minus `workspace.xml`) and `.junie/`. These notes become the README section, the description and the bonus case study.
 
 ### B. Polish that moves the judging criteria
-1. **Booth operator panel** (impact, design): a hidden key (e.g. `Shift+O`) opens an overlay to set round length (30/45/60 s), reset the leaderboard with an in-game confirm (no `confirm()` dialogs), switch the event name shown on the title card, and toggle sound.
+1. ✅ **Done (Dec 19):** booth operator panel. `Shift+O` (blocked during initials entry), pauses the game, auto-closes after 30 s idle, settings persist; see the README "Operator panel" section. Original brief: **Booth operator panel** (impact, design): a hidden key (e.g. `Shift+O`) opens an overlay to set round length (30/45/60 s), reset the leaderboard with an in-game confirm (no `confirm()` dialogs), switch the event name shown on the title card, and toggle sound.
 2. **Daily/session boards** (impact): "Today" vs "All-time" tabs on the leaderboard.
 3. **Difficulty sanity pass** (implementation, quality of idea): check that a casual player scores something and a strong player clearly separates. Tune `config.js` only.
 4. **Accessibility** (design): a colorblind-safe mode (ally shape already differs; add a pattern or outline option) and a reduced-flash option that respects `prefers-reduced-motion`.
