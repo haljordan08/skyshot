@@ -3,6 +3,8 @@
 A 45-second aim challenge built for the Cloud9 booth.
 **Entry for Cloud9 x JetBrains: Sky's The Limit Hackathon 2026, Category 3 (Event Mini Game).**
 
+**▶ Play it: https://haljordan08.github.io/skyshot/**
+
 Walk up, tap the screen, and shoot drones out of the sky. Hit the gold core for a crit, chain hits for up to a 5x combo, survive overtime at double points, and put your initials on the board. Hit an ALLY shield and you lose points and your combo.
 
 ![SKYSHOT gameplay](docs/screenshot-play.png)
