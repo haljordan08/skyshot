@@ -19,16 +19,21 @@ export const CONFIG = {
     decoyPenalty: 250,
   },
 
+  // Difficulty ramp, interpolated from start to end over the round. Tuned with
+  // a simulated-player pass (casual / average / strong): a drone's life is
+  // what limits casual players, and the spawn rate is what limits strong ones. So
+  // drones live long enough that a casual player still lands hits late in the round,
+  // while faster spawns and more drones on screen keep pressure on strong players.
   spawn: {
     startInterval: 0.85,     // seconds between spawns at round start
-    endInterval: 0.36,       // ...and at round end
-    startLife: 1.9,          // seconds a drone stays before escaping
-    endLife: 0.95,
+    endInterval: 0.22,       // ...and at round end
+    startLife: 2.1,          // seconds a drone stays before escaping
+    endLife: 1.3,
     startRadius: 48,         // px at reference resolution (scaled to screen)
-    endRadius: 30,
-    maxDrift: 70,            // px/s drift speed reached by round end
+    endRadius: 32,
+    maxDrift: 100,           // px/s drift speed reached by round end
     startMaxAlive: 3,
-    endMaxAlive: 5,
+    endMaxAlive: 7,
     decoyChance: 0.14,
   },
 
