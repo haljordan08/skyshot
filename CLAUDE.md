@@ -32,8 +32,8 @@ Context for a Claude Code session continuing this project. Read fully before cha
 | Open-source license | LICENSE at the repo root, **visible in the repo's About section** (GitHub detects it automatically) | ✅ MIT, © 2026 Keda Thong |
 | Commit `.idea` / `.junie` / `.air` | Encouraged as evidence of tool use | ✅ `.idea/` committed (`workspace.xml` gitignored). `.junie/` / `.air/` still TODO once used |
 | Working demo | Website → live demo link | ✅ https://haljordan08.github.io/skyshot/ (GitHub Pages, main branch root) |
-| Text description | Features + **which JetBrains tools were used and what each did** | TODO |
-| Methodology write-up | Approach + how it solves the category problem | TODO |
+| Text description | Features + **which JetBrains tools were used and what each did** | Draft in `docs/DEVPOST.md` (fill the JetBrains section truthfully) |
+| Methodology write-up | Approach + how it solves the category problem | ✅ Draft in `docs/METHODOLOGY.md` (add real playtest results) |
 | Demo video | **Under 3 min**, public on YouTube, shows the project running on its intended device. **No third-party trademarks or copyrighted music** | TODO |
 | Project matches its description | It must run as intended and match the video and text | Keep the docs in sync with the code |
 
@@ -113,7 +113,7 @@ Open this repo in **WebStorm** (or run this Claude Code session inside **JetBrai
 ### B. Polish that moves the judging criteria
 1. ✅ **Booth operator panel** (impact, design), done Dec 20: a hidden key (e.g. `Shift+O`) opens an overlay to set round length (30/45/60 s), reset the leaderboard with an in-game confirm (no `confirm()` dialogs), switch the event name shown on the title card, and toggle sound.
 2. ✅ **Daily/session boards** (impact), done Dec 20: "Today" vs "All-time" tabs on the leaderboard.
-3. **Difficulty sanity pass** (implementation, quality of idea): check that a casual player scores something and a strong player clearly separates. Tune `config.js` only.
+3. ✅ **Difficulty sanity pass** (done Dec 20, see `scripts/sim-difficulty.mjs`) (implementation, quality of idea): check that a casual player scores something and a strong player clearly separates. Tune `config.js` only.
 4. **Accessibility** (design): a colorblind-safe mode (ally shape already differs; add a pattern or outline option) and a reduced-flash option that respects `prefers-reduced-motion`.
 5. **Gamepad support** via the Gamepad API (booths often use controllers): stick moves the crosshair, A shoots.
 6. **Share card** (impact): on results, generate a PNG scorecard on a canvas the player can photograph, or show a QR code (generated in code, no network).
@@ -123,10 +123,10 @@ Do not add Riot/Cloud9 IP, external assets that need licenses, or network calls.
 
 ### C. Submission assets
 1. `LICENSE`: real name ✅. README: fill in "Built with JetBrains tools" truthfully (TODO).
-2. `AI_SHOWCASE.md` for the bonus: timeline of the build, what AI (Claude, Junie/Air) did, what the human did, before/after examples, and time saved. Honest and specific.
-3. `docs/METHODOLOGY.md`: the booth problem (short sessions, no instructions, unattended screens, any hardware), design decisions, and how each feature solves it.
+2. Draft ✅ (`AI_SHOWCASE.md`, fill the TODOs). `AI_SHOWCASE.md` for the bonus: timeline of the build, what AI (Claude, Junie/Air) did, what the human did, before/after examples, and time saved. Honest and specific.
+3. Draft ✅. `docs/METHODOLOGY.md`: the booth problem (short sessions, no instructions, unattended screens, any hardware), design decisions, and how each feature solves it.
 4. Deploy to a static host and add the link to the README.
-5. Video script (under 2:45): hook → 20 s of gameplay → combo/overtime → initials + leaderboard → booth features (attract mode, timeouts, offline build, touch) → JetBrains workflow (show WebStorm/Junie on screen) → close. No copyrighted music (synth SFX only, or royalty-free with a license), no trademarks.
+5. Draft ✅ in `docs/VIDEO_SCRIPT.md`. Video script (under 2:45): hook → 20 s of gameplay → combo/overtime → initials + leaderboard → booth features (attract mode, timeouts, offline build, touch) → JetBrains workflow (show WebStorm/Junie on screen) → close. No copyrighted music (synth SFX only, or royalty-free with a license), no trademarks.
 6. Devpost form: category 3, repo URL, demo URL, YouTube URL, description, methodology, bonus URL.
 
 ## 7. Guardrails
