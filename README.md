@@ -15,7 +15,7 @@ Walk up, tap the screen, and shoot drones out of the sky. Hit the gold core for 
 |---|---|
 | Short sessions, a moving line | 45-second rounds (configurable) |
 | Zero instructions needed | Attract mode plays a demo and shows the three rules |
-| Bragging rights | Arcade-style top-10 board with 3-letter initials |
+| Bragging rights | Arcade-style top-10 boards (**Today** and **All-time** tabs) with 3-letter initials |
 | Unattended screens | Results, initials and leaderboard time out and return to attract mode |
 | Any hardware | Mouse, trackpad or touchscreen; scales to any resolution |
 | Offline venues | Single-file build runs with no server and no internet |
@@ -56,9 +56,10 @@ This writes `dist/skyshot.html`, the whole game in one file. Copy it to the boot
 | `F` | Toggle fullscreen |
 | `M` | Mute / unmute |
 | `Enter` / `Space` | Start or continue (outside a round) |
-| `?reset` in the URL | Clears the leaderboard (e.g. at the start of an event day) |
+| `←` / `→` / `Tab` | Switch the leaderboard between Today and All-time (or tap the tabs) |
+| `?reset` in the URL | Clears the leaderboard, both Today and All-time (e.g. before a new event) |
 
-The leaderboard is stored in the browser's localStorage on the booth machine.
+The leaderboard is stored in the browser's localStorage on the booth machine. **Today** shows only scores set on the machine's current local date, so every event day starts with a fresh board while **All-time** keeps the record holders. A score that makes either board gets an initials prompt. The unattended board flips between the two tabs every few seconds (`boardTabSeconds` in `src/config.js`).
 
 ## Tuning
 

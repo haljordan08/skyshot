@@ -32,7 +32,9 @@ export const CONFIG = {
     decoyChance: 0.14,
   },
 
-  leaderboardSize: 10,
+  leaderboardSize: 10,       // rows on each tab (Today and All-time)
+  boardDefaultTab: 'today',  // tab shown first after a round: 'today' or 'all'
+  boardTabSeconds: 6,        // unattended board flips Today <-> All-time this often
   resultsAutoAdvance: 9,     // seconds before results move on by themselves
   entryIdleConfirm: 25,      // seconds before initials auto-submit
   idleResetSeconds: 15,      // leaderboard returns to attract mode after this

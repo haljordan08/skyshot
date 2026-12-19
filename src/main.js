@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { sfx, unlockAudio, toggleMute, isMuted } from './audio.js';
-import { Leaderboard } from './leaderboard.js';
+import { Leaderboard, BOARD_SCOPES } from './leaderboard.js';
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -142,6 +142,11 @@ let round = null;
 let lastResult = null;
 let entry = null;
 let highlightId = null;
+const DEFAULT_TAB = BOARD_SCOPES.includes(CONFIG.boardDefaultTab) ? CONFIG.boardDefaultTab : 'today';
+const TAB_LABELS = { today: 'TODAY', all: 'ALL-TIME' };
+let boardTab = DEFAULT_TAB;   // which leaderboard tab the BOARD screen shows
+let boardTabTime = 0;         // seconds since the tab last changed
+let boardTabRects = [];       // tappable tab buttons, rebuilt each frame
 let lastCount = -1;
 
 const bot = { x: 0, y: 0, target: null, wait: 0, spawn: 0 };
@@ -617,6 +622,7 @@ function endRound() {
   for (const t of targets) burst(t.x, t.y, COLORS.faint, 6);
   targets = [];
   const R = round;
+  const topAll = Leaderboard.qualifies(R.score, 'all');
   lastResult = {
     score: R.score,
     acc: R.shots ? R.hits / R.shots : 0,
@@ -625,8 +631,11 @@ function endRound() {
     crits: R.crits,
     hits: R.hits,
     decoys: R.decoys,
-    qualifies: Leaderboard.qualifies(R.score),
-    rank: Leaderboard.projectedRank(R.score),
+    // Today's board is a subset of all-time, so anything that makes all-time
+    // also makes today. Report the more impressive rank.
+    topAll,
+    qualifies: topAll || Leaderboard.qualifies(R.score, 'today'),
+    rank: Leaderboard.projectedRank(R.score, topAll ? 'all' : 'today'),
   };
   sfx.end();
   setState(STATE.RESULTS);
@@ -638,8 +647,27 @@ function advanceFromResults() {
     setState(STATE.ENTRY);
   } else {
     highlightId = null;
-    setState(STATE.BOARD);
+    openBoard(DEFAULT_TAB);
   }
+}
+
+function openBoard(tab) {
+  setBoardTab(tab);
+  setState(STATE.BOARD);
+}
+
+function setBoardTab(tab) {
+  boardTab = tab;
+  boardTabTime = 0;
+}
+
+function nextBoardTab() {
+  setBoardTab(BOARD_SCOPES[(BOARD_SCOPES.indexOf(boardTab) + 1) % BOARD_SCOPES.length]);
+}
+
+// "RANK #3" for an all-time placing, "TODAY RANK #3" for a today-only one.
+function rankLabel(r) {
+  return `${r.topAll ? '' : 'TODAY '}RANK #${r.rank}`;
 }
 
 function confirmEntry() {
@@ -652,7 +680,8 @@ function confirmEntry() {
   });
   highlightId = id;
   sfx.confirm();
-  setState(STATE.BOARD);
+  // Open on a tab that contains the new entry.
+  openBoard(DEFAULT_TAB === 'all' && !lastResult.topAll ? 'today' : DEFAULT_TAB);
 }
 
 function cycleLetter(i, dir) {
@@ -794,24 +823,55 @@ function drawTitleCard() {
   text('CLICK OR TAP TO PLAY', cx, cy + 140 * S, { size: 22, color: COLORS.gold, spacing: 4, alpha: a, glow: 16 });
 }
 
-function drawBoard(cx, top, maxW, { highlight = null, title = 'TOP PILOTS' } = {}) {
-  const list = Leaderboard.entries();
+// Panel height for the board. Sized for the all-time list (always at least as
+// long as today's) so the panel doesn't jump when the tab changes.
+function boardHeight() {
+  return 156 * S + Math.max(Leaderboard.entries('all').length, 1) * 40 * S;
+}
+
+function drawBoardTabs(cx, y, active, interactive) {
+  const tw = 150 * S;
+  const th = 36 * S;
+  const gap = 12 * S;
+  const x0 = cx - (tw * BOARD_SCOPES.length + gap * (BOARD_SCOPES.length - 1)) / 2;
+  BOARD_SCOPES.forEach((scope, i) => {
+    const rect = { x: x0 + i * (tw + gap), y: y - th / 2, w: tw, h: th };
+    const on = scope === active;
+    ctx.save();
+    roundRect(rect.x, rect.y, rect.w, rect.h, th / 2);
+    ctx.fillStyle = on ? 'rgba(58,180,255,0.22)' : 'rgba(244,248,255,0.04)';
+    ctx.fill();
+    ctx.lineWidth = 1.5 * S;
+    ctx.strokeStyle = on ? COLORS.sky : COLORS.faint;
+    ctx.stroke();
+    ctx.restore();
+    text(TAB_LABELS[scope], rect.x + rect.w / 2, y + 1 * S, {
+      size: 14, spacing: 3, color: on ? COLORS.white : COLORS.dim,
+    });
+    if (interactive) boardTabRects.push({ scope, rect });
+  });
+}
+
+function drawBoard(cx, top, maxW, { highlight = null, title = 'TOP PILOTS', scope = 'all', interactive = false } = {}) {
+  const list = Leaderboard.entries(scope);
   const rowH = 40 * S;
   const pw = Math.min(maxW, 560 * S);
-  const rows = Math.max(list.length, 1);
-  const ph = 110 * S + rows * rowH;
+  const ph = boardHeight();
+  const rowTop = top + 146 * S;
   panel(cx - pw / 2, top, pw, ph);
-  text(title, cx, top + 44 * S, { size: 28, spacing: 6, glow: 14 });
+  text(title, cx, top + 40 * S, { size: 28, spacing: 6, glow: 14 });
+  drawBoardTabs(cx, top + 88 * S, scope, interactive);
 
   if (!list.length) {
-    text('No scores yet. Be the first.', cx, top + 100 * S, { size: 18, weight: 600, color: COLORS.dim });
+    const msg = scope === 'today' ? 'No scores yet today. Be the first.' : 'No scores yet. Be the first.';
+    text(msg, cx, rowTop, { size: 18, weight: 600, color: COLORS.dim });
     return ph;
   }
 
   const x0 = cx - pw / 2 + 36 * S;
   const x1 = cx + pw / 2 - 36 * S;
   list.forEach((e, i) => {
-    const y = top + 100 * S + i * rowH;
+    const y = rowTop + i * rowH;
     const hl = e.id && e.id === highlight;
     if (hl) {
       ctx.fillStyle = 'rgba(255,211,77,0.14)';
@@ -856,7 +916,8 @@ function drawResults() {
   });
 
   if (r.qualifies) {
-    text(`NEW TOP ${CONFIG.leaderboardSize} SCORE  ·  RANK #${r.rank}`, cx, cy + 100 * S, {
+    const headline = r.topAll ? `NEW TOP ${CONFIG.leaderboardSize} SCORE` : `TODAY'S TOP ${CONFIG.leaderboardSize}`;
+    text(`${headline}  ·  RANK #${r.rank}`, cx, cy + 100 * S, {
       size: 20, color: COLORS.gold, spacing: 3, glow: 14,
     });
   } else {
@@ -911,7 +972,7 @@ function drawArrow(r, up) {
 
 function drawEntry() {
   const L = entryLayout();
-  text(`RANK #${lastResult.rank}  ·  ${fmtScore(lastResult.score)}`, W / 2, L.y - 150 * S, { size: 20, color: COLORS.gold, spacing: 4, glow: 12 });
+  text(`${rankLabel(lastResult)}  ·  ${fmtScore(lastResult.score)}`, W / 2, L.y - 150 * S, { size: 20, color: COLORS.gold, spacing: 4, glow: 12 });
   text('ENTER YOUR INITIALS', W / 2, L.y - 100 * S, { size: 34, spacing: 5, glow: 16 });
 
   L.slots.forEach((s, i) => {
@@ -973,6 +1034,8 @@ function update(dt) {
       if (idle > CONFIG.entryIdleConfirm) confirmEntry();
       break;
     case STATE.BOARD:
+      boardTabTime += dt;
+      if (boardTabTime > CONFIG.boardTabSeconds) nextBoardTab();
       if (idle > CONFIG.idleResetSeconds) {
         highlightId = null;
         targets = [];
@@ -985,6 +1048,7 @@ function update(dt) {
 }
 
 function render() {
+  boardTabRects = [];
   const ot = state === STATE.PLAY && isOvertime();
   ctx.save();
   if (shake > 0.3) ctx.translate(rand(-shake, shake), rand(-shake, shake));
@@ -1004,11 +1068,14 @@ function render() {
   switch (state) {
     case STATE.ATTRACT: {
       drawCrosshair(bot.x, bot.y, COLORS.sky);
-      const hasScores = Leaderboard.entries().length > 0;
-      const showBoard = hasScores && Math.floor(stateTime / CONFIG.attractPanelSeconds) % 2 === 1;
+      // Panels cycle: title, Today, title, All-time, ...
+      const hasScores = Leaderboard.entries('all').length > 0;
+      const panelIdx = Math.floor(stateTime / CONFIG.attractPanelSeconds);
+      const showBoard = hasScores && panelIdx % 2 === 1;
       if (showBoard) {
-        const h = 110 * S + Leaderboard.entries().length * 40 * S;
-        drawBoard(W / 2, Math.max(30 * S, H / 2 - h / 2 - 20 * S), W - 60 * S);
+        const scope = BOARD_SCOPES[((panelIdx - 1) / 2) % BOARD_SCOPES.length];
+        const h = boardHeight();
+        drawBoard(W / 2, Math.max(30 * S, H / 2 - h / 2 - 20 * S), W - 60 * S, { scope });
         const a = 0.55 + Math.sin(now * 4) * 0.45;
         text('CLICK OR TAP TO PLAY', W / 2, H - 60 * S, { size: 20, color: COLORS.gold, spacing: 4, alpha: a });
       } else {
@@ -1036,8 +1103,10 @@ function render() {
       drawEntry();
       break;
     case STATE.BOARD: {
-      const h = 110 * S + Math.max(Leaderboard.entries().length, 1) * 40 * S;
-      drawBoard(W / 2, Math.max(30 * S, H / 2 - h / 2 - 20 * S), W - 60 * S, { highlight: highlightId });
+      const h = boardHeight();
+      drawBoard(W / 2, Math.max(30 * S, H / 2 - h / 2 - 20 * S), W - 60 * S, {
+        highlight: highlightId, scope: boardTab, interactive: true,
+      });
       if (stateTime > 1) {
         const a = 0.55 + Math.sin(now * 4) * 0.45;
         text('CLICK OR TAP TO PLAY AGAIN', W / 2, H - 60 * S, { size: 20, color: COLORS.gold, spacing: 4, alpha: a });
@@ -1096,9 +1165,16 @@ function onPress(x, y) {
       if (inRect(p, L.ok)) confirmEntry();
       break;
     }
-    case STATE.BOARD:
-      if (stateTime > 1) startGame();
+    case STATE.BOARD: {
+      const tab = boardTabRects.find((t) => inRect({ x, y }, t.rect));
+      if (tab) {
+        if (tab.scope !== boardTab) sfx.select();
+        setBoardTab(tab.scope);
+      } else if (stateTime > 1) {
+        startGame();
+      }
       break;
+    }
     default:
       break;
   }
@@ -1155,6 +1231,10 @@ window.addEventListener('keydown', (e) => {
     else document.documentElement.requestFullscreen?.().catch(() => {});
   } else if (k === 'm') {
     toggleMute();
+  } else if (state === STATE.BOARD && (k === 'arrowleft' || k === 'arrowright' || k === 'tab')) {
+    e.preventDefault();
+    nextBoardTab();
+    sfx.select();
   } else if ((k === 'enter' || k === ' ') && state !== STATE.PLAY) {
     e.preventDefault();
     onPress(W / 2, H / 2);
