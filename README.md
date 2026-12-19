@@ -81,6 +81,32 @@ Scores from different round lengths share one leaderboard, so pick a length for 
 
 Every gameplay number is in [`src/config.js`](src/config.js): round length, overtime window, spawn rates, target sizes, combo steps, points, and idle timeouts.
 
+## Difficulty tuning
+
+[`scripts/sim-difficulty.mjs`](scripts/sim-difficulty.mjs) plays hundreds of rounds with three simulated players and prints how each one scores. It imports the live values from `src/config.js`, so it always tests the current tuning. It needs only Node, with no install.
+
+```bash
+node scripts/sim-difficulty.mjs                       # 45 s rounds, current config
+node scripts/sim-difficulty.mjs --seconds 30          # check another round length
+node scripts/sim-difficulty.mjs --set endLife=1.2     # try a value without editing config.js
+```
+
+`--set` works for any `spawn` key or top-level number in the config and can be repeated. `--rounds` and `--seed` control the sample size and make runs repeatable.
+
+The three player profiles:
+
+| Profile | Meant to be | Reaction | Typical accuracy |
+|---|---|---|---|
+| casual | a first-time visitor at the booth | ~0.42 s | ~70% |
+| average | someone who plays games regularly | ~0.34 s | ~80% |
+| strong | a practised aim-game player | ~0.26 s | ~90% |
+
+Each profile also sets a mouse-movement speed (Fitts' law), how much wider fast flicks land, how well they lead drifting drones, and how often they shoot an ally by mistake.
+
+**The profiles are estimates, not measurements.** Use the simulator to compare one tuning against another. It won't predict real scores, so confirm any change with a few real players. The current tuning aims for casual players to keep landing hits until the end of the round, and for strong players to still lose some drones in the final third while scoring several times what a casual player does.
+
+The simulator copies a few rules that live in `src/main.js` rather than the config (hit radius, ally size and life, play area). If you change those, update `RULES` at the top of the script.
+
 ## Project structure
 
 ```
@@ -92,6 +118,7 @@ src/leaderboard.js      localStorage leaderboard (Today / All-time) with memory 
 src/operator.js         operator-panel settings, saved on the booth machine
 src/style.css           page styles
 scripts/build-single.mjs  bundles everything into dist/skyshot.html
+scripts/sim-difficulty.mjs  simulates casual/average/strong players against config.js
 ```
 
 No dependencies and no build step needed for development.

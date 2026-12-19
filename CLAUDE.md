@@ -81,6 +81,7 @@ src/leaderboard.js         localStorage top-10 with memory fallback, compare/qua
 src/operator.js            operator-panel settings (round length, event name, mute), saved in their own localStorage key
 src/style.css              full-screen canvas, cursor hidden, touch-action none
 scripts/build-single.mjs   inlines everything → dist/skyshot.html (offline booth build)
+scripts/sim-difficulty.mjs difficulty simulator: casual/average/strong player models vs live config.js
 dist/skyshot.html          committed on purpose (judges/booth can double-click it)
 docs/screenshot-*.png      README images
 README.md                  player/booth docs; has a "Built with JetBrains tools" section to fill in
